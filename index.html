@@ -1435,7 +1435,174 @@ document.addEventListener("DOMContentLoaded", () => {
     a.addEventListener("click", closeMobileMenu);
   });
 });
-</script>
+  /* ============================================================
+   ADMIN IMAGE UPLOADER
+============================================================ */
+const ADMIN_PASSWORD = "velayat1403"; // رمز عبور مدیر — این را عوض کنید!
+let pendingImages = [];
 
+function initAdminUploader() {
+  // دکمه مدیر در فوتر
+  const footer = document.querySelector(".footer-bottom");
+  if (footer && !document.getElementById("adminBtn")) {
+    const btn = document.createElement("button");
+    btn.id = "adminBtn";
+    btn.className = "footer-admin";
+    btn.innerHTML = '<i class="fa-solid fa-user-shield"></i> مدیریت گالری';
+    btn.style.color = "rgba(255,255,255,.8)";
+    btn.addEventListener("click", () => {
+      const pass = prompt("رمز عبور مدیر را وارد کنید:");
+      if (pass === ADMIN_PASSWORD) openAdminModal();
+      else if (pass !== null) alert("❌ رمز عبور اشتباه است");
+    });
+    footer.appendChild(btn);
+  }
+
+  // مودال
+  const modal = document.getElementById("adminModal");
+  const closeBtn = document.getElementById("adminClose");
+  const uploadArea = document.getElementById("uploadArea");
+  const input = document.getElementById("imageInput");
+  const preview = document.getElementById("uploadPreview");
+  const saveBtn = document.getElementById("saveImagesBtn");
+  const clearBtn = document.getElementById("clearImagesBtn");
+
+  if (!modal) return;
+
+  closeBtn.addEventListener("click", () => { modal.classList.remove("open"); pendingImages = []; });
+  modal.addEventListener("click", e => { if (e.target === modal) { modal.classList.remove("open"); pendingImages = []; } });
+
+  // انتخاب فایل
+  uploadArea.addEventListener("click", () => input.click());
+  uploadArea.addEventListener("dragover", e => { e.preventDefault(); uploadArea.classList.add("dragover"); });
+  uploadArea.addEventListener("dragleave", () => uploadArea.classList.remove("dragover"));
+  uploadArea.addEventListener("drop", e => {
+    e.preventDefault(); uploadArea.classList.remove("dragover");
+    handleFiles(e.dataTransfer.files);
+  });
+  input.addEventListener("change", e => handleFiles(e.target.files));
+
+  function handleFiles(files) {
+    Array.from(files).forEach(file => {
+      if (!file.type.startsWith("image/")) return;
+      if (file.size > 5 * 1024 * 1024) { alert("حجم عکس " + file.name + " بیشتر از ۵ مگابایت است"); return; }
+      const reader = new FileReader();
+      reader.onload = e => {
+        pendingImages.push({ data: e.target.result, name: file.name });
+        renderPreview();
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderPreview() {
+    preview.innerHTML = "";
+    pendingImages.forEach((img, idx) => {
+      const item = document.createElement("div");
+      item.className = "upload-preview-item";
+      item.innerHTML = `<img src="${img.data}" alt="${img.name}"><button data-idx="${idx}"><i class="fa-solid fa-xmark"></i></button>`;
+      item.querySelector("button").addEventListener("click", () => {
+        pendingImages.splice(idx, 1);
+        renderPreview();
+      });
+      preview.appendChild(item);
+    });
+  }
+
+  // ذخیره
+  saveBtn.addEventListener("click", () => {
+    if (pendingImages.length === 0) { alert("هیچ عکسی انتخاب نشده"); return; }
+    let saved = JSON.parse(localStorage.getItem("velayat_admin_images") || "[]");
+    pendingImages.forEach(img => saved.push(img));
+    try {
+      localStorage.setItem("velayat_admin_images", JSON.stringify(saved));
+      alert("✅ " + pendingImages.length + " عکس ذخیره شد و در گالری نمایش داده می‌شود");
+      pendingImages = [];
+      renderPreview();
+      modal.classList.remove("open");
+      refreshGalleryFromAdmin();
+    } catch (err) {
+      alert("❌ خطا در ذخیره. حجم عکس‌ها زیاد است یا فضای مرورگر پر شده است.");
+    }
+  });
+
+  // پاک کردن همه
+  clearBtn.addEventListener("click", () => {
+    if (!confirm("همه عکس‌های ذخیره‌شده پاک شوند؟")) return;
+    localStorage.removeItem("velayat_admin_images");
+    pendingImages = [];
+    renderPreview();
+    refreshGalleryFromAdmin();
+    alert("✅ همه عکس‌ها پاک شدند");
+  });
+}
+
+function openAdminModal() {
+  const modal = document.getElementById("adminModal");
+  if (modal) modal.classList.add("open");
+}
+
+function refreshGalleryFromAdmin() {
+  const saved = JSON.parse(localStorage.getItem("velayat_admin_images") || "[]");
+  const grid = document.getElementById("galleryGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  // ابتدا عکس‌های مدیر
+  saved.forEach((img, idx) => {
+    const item = document.createElement("div");
+    item.className = "gallery-item";
+    item.innerHTML = `
+      <img src="${img.data}" alt="${img.name || 'عکس'}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1">
+      <div class="gallery-overlay"><strong>${img.name || "عکس گالری"}</strong><span>بارگذاری‌شده توسط مدیر</span></div>
+    `;
+    grid.appendChild(item);
+  });
+  // سپس گالری پیش‌فرض
+  galleryData.forEach(g => {
+    const item = document.createElement("div");
+    item.className = "gallery-item";
+    item.innerHTML = `
+      <div class="gallery-item-bg"><i class="${g.icon}"></i></div>
+      <div class="gallery-overlay"><strong>${g.title}</strong><span>${g.desc}</span></div>
+    `;
+    grid.appendChild(item);
+  });
+}
+
+// فراخوانی در init
+document.addEventListener("DOMContentLoaded", () => {
+  initAdminUploader();
+  setTimeout(refreshGalleryFromAdmin, 500);
+});
+</script>
+<!-- ==================== مودال مدیریت گالری ==================== -->
+<div class="admin-modal" id="adminModal">
+  <div class="admin-modal-content">
+    <div class="admin-modal-header">
+      <h2><i class="fa-solid fa-images"></i> مدیریت گالری</h2>
+      <button class="admin-close" id="adminClose"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div class="admin-modal-body">
+      <div class="upload-area" id="uploadArea">
+        <i class="fa-solid fa-cloud-arrow-up"></i>
+        <strong>عکس را اینجا بکشید یا کلیک کنید</strong>
+        <span>فرمت‌های مجاز: JPG, PNG, WebP — حداکثر ۵ مگابایت</span>
+        <input type="file" id="imageInput" accept="image/*" multiple hidden>
+      </div>
+
+      <div class="upload-preview" id="uploadPreview"></div>
+
+      <div class="admin-actions">
+        <button class="btn btn-primary" id="saveImagesBtn">
+          <i class="fa-solid fa-floppy-disk"></i> ذخیره و نمایش در گالری
+        </button>
+        <button class="btn btn-secondary" id="clearImagesBtn">
+          <i class="fa-solid fa-trash"></i> پاک کردن همه
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 </body>
 </html>
